@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우리들의 일정 취합</title>
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+    <style>
+        :root { --primary: #007bff; --success: #28a745; --danger: #ff4757; --bg: #f8f9fa; }
+        body { font-family: 'Pretendard', sans-serif; margin: 0; background: var(--bg); color: #333; }
+        
+        /* 홈 화면 */
+        #home-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+        .main-card { background: white; padding: 40px; border-radius: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 480px; text-align: center; }
+        .create-btn { padding: 16px; background: var(--primary); color: white; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; width: 100%; font-size: 16px; margin-bottom: 25px; transition: 0.2s; }
+        .create-btn:hover { background: #0056b3; }
+
+        /* 일정 목록 스타일 */
+        #group-list { display: flex; flex-direction: column; gap: 12px; margin-top: 15px; }
+        .group-item-container { display: flex; align-items: center; gap: 10px; width: 100%; }
+        .group-item-btn { flex: 1; padding: 15px; border: 2px solid #e1e4e8; color: var(--primary); background: white; border-radius: 12px; cursor: pointer; font-weight: bold; text-align: left; transition: 0.2s; display: flex; align-items: center; gap: 8px; }
+        .group-item-btn:hover { border-color: var(--primary); background: #f0f7ff; }
+        .delete-btn { padding: 15px; background: #fff; border: 2px solid #ffccd0; color: var(--danger); border-radius: 12px; cursor: pointer; font-weight: bold; transition: 0.2s; white-space: nowrap; }
+        .delete-btn:hover { background: var(--danger); color: white; border-color: var(--danger); }
+
+        /* 달력 화면 레이아웃 */
+        #calendar-screen { display: none; padding: 20px; max-width: 1200px; margin: 0 auto; }
+        .calendar-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 15px; }
+        #calendar { flex: 3; min-width: 320px; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 5px 25px rgba(0,0,0,0.05); }
+        
+        /* 참여자 목록 사이드바 */
+        #participant-sidebar { flex: 1; min-width: 240px; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 5px 25px rgba(0,0,0,0.05); position: sticky; top: 20px; }
+        #participant-sidebar h3 { margin: 0 0 15px 0; font-size: 18px; color: #444; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; }
+        .participant-item { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-weight: 500; font-size: 15px; }
+        .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.1); }
+
+        .header-area { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+
+        /* 플로팅 버튼 및 모달 */
+        .button-group { position: fixed; bottom: 30px; right: 30px; display: flex; flex-direction: column; gap: 12px; align-items: flex-end; z-index: 100; }
+        .fab { width: 60px; height: 60px; border-radius: 50%; border: none; color: white; font-size: 24px; cursor: pointer; box-shadow: 0 8px 16px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; transition: 0.3s; }
+        .fab:hover { transform: scale(1.1); }
+        #submitBtn { display: none; padding: 15px 30px; background: var(--success); color: white; border-radius: 35px; border: none; font-weight: bold; cursor: pointer; font-size: 16px; box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3); }
+
+        .modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 30px; border-radius: 24px; z-index: 1001; box-shadow: 0 20px 60px rgba(0,0,0,0.2); width: 300px; }
+        .overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.4); z-index:1000; backdrop-filter: blur(4px); }
+        input[type="text"] { width: 100%; padding: 14px; margin: 10px 0; border: 1px solid #ddd; border-radius: 12px; box-sizing: border-box; font-size: 16px; }
+        
+        /* 캘린더 내부 점 스타일 */
+        .user-dot { width: 10px; height: 10px; border-radius: 50%; margin: 1px; border: 1px solid rgba(0,0,0,0.1); }
+        .fc-event { background: transparent !important; border: none !important; display: flex !important; justify-content: center; }
+    </style>
+</head>
+<body>
+
+<div id="home-screen">
+    <div class="main-card">
+        <h1 style="margin-bottom: 30px;">🗓️ 일정 모으기</h1>
+        <button class="create-btn" onclick="openModal('createModal')">+ 새 일정 만들기</button>
+        
+        <div id="group-list-container" style="text-align: left; width: 100%; border-top: 1px solid #f0f0f0; padding-top: 25px;">
+            <h3 style="margin: 0 0 15px 0; font-size: 16px; color: #888;">참여 가능한 일정 목록</h3>
+            <div id="group-list">
+                <p id="loading-text" style="font-size:14px; color:#bbb;">데이터를 불러오는 중...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="calendar-screen">
+    <div class="header-area">
+        <h2 id="current-title" style="margin:0; color: var(--primary);">일정명</h2>
+        <button onclick="goHome()" style="background:#fff; border:1px solid #ddd; padding:10px 18px; border-radius:12px; cursor:pointer; font-weight:bold;">🏠 홈으로</button>
+    </div>
+    
+    <div class="calendar-layout">
+        <div id="calendar"></div>
+        
+        <div id="participant-sidebar">
+            <h3>👥 참여 현황</h3>
+            <div id="participant-list">
+                <p style="font-size: 14px; color: #999;">등록된 인원이 없습니다.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="button-group" id="calendar-buttons" style="display:none;">
+    <button id="submitBtn" onclick="syncWithGoogleSheet()">등록 완료 (저장)</button>
+    <button class="fab" style="background:#6c757d;" onclick="copyURL()" title="링크 복사">🔗</button>
+    <button class="fab" style="background:var(--primary);" onclick="openModal('profileModal')" title="내 프로필">+</button>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeAllModals()"></div>
+
+<div id="createModal" class="modal">
+    <h3 style="margin-top:0;">새 일정 이름</h3>
+    <input type="text" id="newGroupName" placeholder="예: 동창회, 프로젝트 회의">
+    <button class="create-btn" onclick="createNewGroup()" style="margin-top:10px;">일정 만들기</button>
+</div>
+
+<div id="profileModal" class="modal">
+    <h3 style="margin-top:0;">내 프로필 설정</h3>
+    <input type="text" id="userName" placeholder="표시될 이름">
+    <div style="margin:15px 0 8px; font-size:13px; font-weight:bold; color:#555;">나만의 색상 선택</div>
+    <input type="color" id="userColor" value="#007bff" style="width:100%; height:45px; border:none; background:none; cursor:pointer;">
+    <button class="create-btn" style="margin-top:20px;" onclick="saveProfile()">확인</button>
+</div>
+
+<script>
+    let currentUser = null;
+    let calendar;
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbyz39Q9Zh7rLBNZHPreXPJdxg4CEMkyZLpcMkpjNNUVIECIkx0cYbp0pyQMZjPeNgJXyw/exec";
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadGroupList();
+        if(window.location.hash) initCalendar(decodeURIComponent(window.location.hash.substring(1)));
+    });
+
+    // 1. 전체 일정 목록 불러오기 (삭제 버튼 포함)
+    async function loadGroupList() {
+        try {
+            const res = await fetch(`${GAS_URL}?t=${Date.now()}`);
+            const data = await res.json();
+            const groupIds = [...new Set(data.map(d => d.groupId))].filter(id => id);
+            const listDiv = document.getElementById('group-list');
+            listDiv.innerHTML = "";
+
+            if(groupIds.length === 0) {
+                listDiv.innerHTML = "<p style='font-size:14px; color:#ccc;'>생성된 일정이 없습니다.</p>";
+            } else {
+                groupIds.forEach(id => {
+                    const container = document.createElement('div');
+                    container.className = 'group-item-container';
+
+                    const btn = document.createElement('button');
+                    btn.className = 'group-item-btn';
+                    btn.innerHTML = `<span>📅</span> ${id}`;
+                    btn.onclick = () => { window.location.hash = id; location.reload(); };
+
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'delete-btn';
+                    delBtn.innerText = "삭제";
+                    delBtn.onclick = (e) => { e.stopPropagation(); deleteGroup(id); };
+
+                    container.appendChild(btn);
+                    container.appendChild(delBtn);
+                    listDiv.appendChild(container);
+                });
+            }
+        } catch (e) { document.getElementById('loading-text').innerText = "데이터 로드 실패"; }
+    }
+
+    // 2. 일정 삭제 함수
+    async function deleteGroup(groupId) {
+        if (!confirm(`'${groupId}' 일정의 모든 데이터가 삭제됩니다. 계속하시겠습니까?`)) return;
+        try {
+            await fetch(GAS_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                body: JSON.stringify({ action: "delete", groupId: groupId })
+            });
+            alert("삭제되었습니다.");
+            location.reload();
+        } catch (e) { alert("삭제 실패"); }
+    }
+
+    // 3. 달력 및 데이터 초기화
+    function initCalendar(title) {
+        document.getElementById('home-screen').style.display = 'none';
+        document.getElementById('calendar-screen').style.display = 'block';
+        document.getElementById('calendar-buttons').style.display = 'flex';
+        document.getElementById('current-title').innerText = "📍 " + title;
+
+        calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+            initialView: 'dayGridMonth',
+            locale: 'ko',
+            height: 'auto',
+            dateClick: (info) => { if(!currentUser) return openModal('profileModal'); toggleDate(info.dateStr); },
+            eventContent: (arg) => {
+                let dot = document.createElement('div');
+                dot.className = 'user-dot';
+                dot.style.backgroundColor = arg.event.backgroundColor;
+                return { domNodes: [dot] };
+            }
+        });
+        calendar.render();
+        loadCalendarData(title);
+    }
+
+    // 4. 참여자 명단 및 달력 점 로드
+    async function loadCalendarData(groupId) {
+        try {
+            const res = await fetch(`${GAS_URL}?t=${Date.now()}`);
+            const data = await res.json();
+            const filteredData = data.filter(d => d.groupId === groupId);
+            
+            // 달력 동그라미 표시
+            calendar.removeAllEvents();
+            const events = filteredData.flatMap(user => 
+                user.dates.map(date => ({ title: user.name, start: date, backgroundColor: user.color, allDay: true }))
+            );
+            calendar.addEventSource(events);
+
+            // 우측 참여자 리스트 업데이트
+            const participantList = document.getElementById('participant-list');
+            participantList.innerHTML = filteredData.length ? "" : "<p style='font-size:14px; color:#999;'>등록된 인원이 없습니다.</p>";
+            filteredData.forEach(user => {
+                const item = document.createElement('div');
+                item.className = 'participant-item';
+                item.innerHTML = `<span class="legend-dot" style="background:${user.color}"></span><span>${user.name}</span>`;
+                participantList.appendChild(item);
+            });
+        } catch (e) { console.error(e); }
+    }
+
+    function toggleDate(dateStr) {
+        const id = `temp-${dateStr}`;
+        const existing = calendar.getEventById(id);
+        if (existing) {
+            existing.remove();
+            currentUser.dates = currentUser.dates.filter(d => d !== dateStr);
+        } else {
+            calendar.addEvent({ id, start: dateStr, backgroundColor: currentUser.color, allDay: true });
+            currentUser.dates.push(dateStr);
+        }
+    }
+
+    async function syncWithGoogleSheet() {
+        const groupId = decodeURIComponent(window.location.hash.substring(1));
+        const btn = document.getElementById('submitBtn');
+        if(!currentUser || currentUser.dates.length === 0) return alert("날짜를 선택해 주세요.");
+        btn.disabled = true;
+        btn.innerText = "저장 중...";
+        try {
+            await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...currentUser, groupId, action: "save" }) });
+            alert("저장 성공!");
+            location.reload();
+        } catch (e) { alert("저장 실패"); btn.disabled = false; }
+    }
+
+    function createNewGroup() {
+        const name = document.getElementById('newGroupName').value.trim();
+        if(name) { window.location.hash = name; location.reload(); }
+    }
+
+    function saveProfile() {
+        const name = document.getElementById('userName').value.trim();
+        if(!name) return alert("이름을 입력해 주세요.");
+        currentUser = { name, color: document.getElementById('userColor').value, dates: [] };
+        document.getElementById('submitBtn').style.display = 'block';
+        closeAllModals();
+    }
+
+    function openModal(id) { document.getElementById(id).style.display = 'block'; document.getElementById('overlay').style.display = 'block'; }
+    function closeAllModals() { document.querySelectorAll('.modal').forEach(m => m.style.display='none'); document.getElementById('overlay').style.display='none'; }
+    function copyURL() { navigator.clipboard.writeText(window.location.href).then(() => alert("링크 복사 완료!")); }
+    function goHome() { window.location.hash = ""; location.reload(); }
+</script>
+</body>
+</html>
